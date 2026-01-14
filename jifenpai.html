@@ -1,0 +1,905 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>家庭计分牌（修正版：计时器/犯规）</title>
+  <style>
+    :root{
+      --bg:#f6f7fb;
+      --panel:#ffffff;
+      --panel2:#fbfbfe;
+      --line:#d9dbe6;
+      --shadow: 0 18px 50px rgba(18, 24, 40, .12);
+
+      --text:#111827;
+      --muted:#6b7280;
+
+      --yellow:#f6c445;
+      --red:#ef4444;
+
+      --accent:#6366f1;
+      --radius:16px;
+    }
+
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background: radial-gradient(1200px 600px at 50% 0%, #ffffff, var(--bg));
+      color:var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC","Microsoft Yahei", Arial;
+    }
+
+    .board{
+      width:min(1100px, 96vw);
+      aspect-ratio: 16/9;
+      background:var(--panel);
+      border:2px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding:14px;
+
+      display:grid;
+      grid-template-columns: 74px 1fr 1fr 74px;
+      grid-template-rows: 96px 1fr 160px;  /* 底部加高，避免挤 */
+      gap:12px;
+      overflow:hidden;
+    }
+
+    /* side timeout */
+    .timeoutStrip{
+      border:1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel2);
+      padding:10px 8px;
+
+      display:flex;
+      flex-direction:column;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      overflow:hidden;
+    }
+    .timeoutStrip.left{ grid-column:1/2; grid-row:1/4; }
+    .timeoutStrip.right{ grid-column:4/5; grid-row:1/4; }
+
+    .stripTitle{
+      font-size:12px;
+      color: rgba(17,24,39,0.40);
+      letter-spacing:.12em;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      user-select:none;
+    }
+
+    .dotsCol{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      align-items:center;
+      padding:6px 0;
+    }
+    .dot{
+      width:11px;height:11px;border-radius:50%;
+      background: rgba(17,24,39,0.10);
+      border:1px solid rgba(17,24,39,0.10);
+    }
+    .dot.on{
+      background: rgba(17,24,39,0.88);
+      border-color: rgba(17,24,39,0.88);
+    }
+
+    /* buttons */
+    button{
+      cursor:pointer;
+      border:1px solid var(--line);
+      background:#fff;
+      color:var(--text);
+      padding:9px 10px;
+      border-radius: 12px;
+      font-weight:850;
+      letter-spacing:.02em;
+      width:100%;
+      box-shadow: 0 2px 0 rgba(17,24,39,.03);
+      user-select:none;
+    }
+    button:hover{ background:#f9fafb; }
+    button:active{ transform: translateY(1px); }
+    .btnSmall{ padding:8px 8px; font-size:13px; border-radius: 12px; }
+    .btnTiny{
+      width:auto;
+      padding:7px 10px;
+      font-size:12px;
+      border-radius: 999px;
+      box-shadow:none;
+      white-space:nowrap;
+    }
+    .btnDanger{ border-color: rgba(239,68,68,.35); }
+
+    /* topbar */
+    .topbar{
+      grid-column: 2 / 4;
+      grid-row: 1 / 2;
+      border:1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel2);
+      padding:10px 12px;
+
+      display:grid;
+      grid-template-columns: 1fr 96px 84px 96px 1fr;
+      align-items:center;
+      gap:12px;
+      overflow:hidden;
+    }
+    .teamName{
+      font-weight:950;
+      letter-spacing:.22em;
+      text-transform:uppercase;
+      font-size:30px;
+      padding:10px 12px;
+      border-radius: 14px;
+      border:1px dashed rgba(17,24,39,0.18);
+      text-align:center;
+      background:#fff;
+    }
+    .teamName[contenteditable="true"]{
+      outline:none;
+      border:1px solid rgba(17,24,39,0.22);
+      box-shadow: 0 10px 22px rgba(17,24,39,.06);
+    }
+    .scoreCol{ display:flex; flex-direction:column; align-items:center; gap:6px; }
+    .scoreBox{
+      border:1px solid var(--line);
+      border-radius: 14px;
+      background:#fff;
+      height:56px;
+      width:100%;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:950;
+      font-size:30px;
+    }
+    .centerTools{ display:flex; justify-content:center; align-items:center; }
+
+    /* mid panels */
+    .panel{
+      border:1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(180deg, #ffffff, #fbfbff);
+      overflow:hidden;
+      padding:14px;
+    }
+    .leftPanel{ grid-column:2/3; grid-row:2/3; }
+    .rightPanel{ grid-column:3/4; grid-row:2/3; }
+
+    .teamPanelGrid{
+      width:100%; height:100%;
+      display:grid;
+      gap:12px;
+      align-items:center;
+      justify-items:center;
+    }
+    .teamPanelGrid.left{ grid-template-columns: 92px 1fr; }
+    .teamPanelGrid.right{ grid-template-columns: 1fr 92px; }
+
+    .pad{
+      width:100%; height:100%;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      justify-content:center;
+    }
+    .padBtn{
+      height:72px;
+      border-radius: 16px;
+      font-size:18px;
+      font-weight:950;
+      letter-spacing:.06em;
+      box-shadow: 0 10px 22px rgba(17,24,39,.10);
+    }
+
+    .logoZone{
+      width:100%; height:100%;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      gap:10px;
+      position:relative;
+      min-width:0;
+    }
+    .logoWrap{
+      width: 62%;
+      max-width: 360px;
+      aspect-ratio: 1 / 1;
+      /* border-radius: 999px; */
+      border: 2px dashed rgba(17,24,39,0.18);
+      background: #fff;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      overflow:hidden;
+      box-shadow: 0 10px 30px rgba(17,24,39,.08);
+      transition: opacity .22s ease, transform .22s ease;
+    }
+    .logoWrap.hidden{ opacity:0; transform: scale(.94); }
+    .logoImg{ width:100%; height:100%; object-fit:contain; padding:18px; display:block; }
+    .logoPlaceholder{
+      font-weight:900; letter-spacing:.12em;
+      color: rgba(17,24,39,.35);
+      text-align:center;
+      line-height:1.3;
+      padding:0 10px;
+    }
+    .logoTools{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+
+    .teamFlash{
+      position:absolute; inset:0;
+      display:flex; align-items:center; justify-content:center;
+      pointer-events:none;
+      opacity:0;
+      transform: translateY(10px) scale(.98);
+      transition: opacity .20s ease, transform .20s ease;
+    }
+    .teamFlash.show{ opacity:1; transform: translateY(0) scale(1); }
+    .teamFlashCard{
+      background: rgba(255,255,255,.94);
+      border:1px solid rgba(17,24,39,.12);
+      box-shadow: 0 20px 44px rgba(17,24,39,.14);
+      border-radius: 22px;
+      padding: 18px 30px;
+      display:flex; flex-direction:column; align-items:center; gap:8px;
+      min-width: 220px;
+    }
+    .teamFlashPlus{ font-weight:950; font-size:64px; line-height:1; letter-spacing:.06em; }
+    .teamFlashName{ font-weight:950; font-size:32px; letter-spacing:.22em; text-transform:uppercase; }
+
+    /* ===== bottom bar: rebuilt to be stable ===== */
+    .bottombar{
+      grid-column: 2 / 4;
+      grid-row: 3 / 4;
+      border:1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel2);
+      padding:10px 12px;
+
+      display:grid;
+      grid-template-columns: 1fr 360px 1fr; /* 左犯规 | 计时器 | 右犯规 */
+      align-items:stretch;
+      gap:12px;
+      overflow:visible;
+    }
+
+    .foulBlock{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      min-width:0;
+      flex-wrap: wrap;
+    }
+    .foulBlock.right{ justify-content:flex-end; }
+
+    .bars{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex-wrap:nowrap;
+      min-width:140px;
+    }
+    .bar{
+      width:28px; height:7px;
+      border-radius:999px;
+      background: rgba(17,24,39,0.10);
+      border:1px solid rgba(17,24,39,0.10);
+    }
+    .bar.yellow{ background: var(--yellow); border-color: rgba(0,0,0,.10); }
+    .bar.red{ background: var(--red); border-color: rgba(0,0,0,.10); }
+
+    .foulBtns{ display:flex; gap:8px; }
+
+    /* timer shell */
+    .timerShell{
+      display:grid;
+      grid-template-columns: 96px 1fr;
+      gap:12px;
+      align-items:center;
+      min-width:0;
+    }
+    .ticks{
+      border:1px solid var(--line);
+      background:#fff;
+      border-radius: 14px;
+      padding:8px;
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      overflow:visible;
+    }
+    .tick{
+      border:1px solid rgba(17,24,39,0.10);
+      background: rgba(17,24,39,0.03);
+      border-radius: 10px;
+      padding:6px 6px;
+      font-weight:950;
+      letter-spacing:.06em;
+      font-size:11px;
+      text-align:center;
+      cursor:pointer;
+      user-select:none;
+      white-space:nowrap;
+    }
+    .tick.active{
+      border-color: rgba(99,102,241,.45);
+      background: rgba(99,102,241,.10);
+      box-shadow: 0 10px 22px rgba(99,102,241,.10);
+    }
+    .tickSep{
+      height:1px;
+      background: rgba(17,24,39,0.08);
+      margin:2px 6px;
+    }
+
+    .clockBox{
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      gap:10px;
+      min-width:0;
+    }
+    .clockPill{
+      width:100%;
+      border:1px solid var(--line);
+      background:#fff;
+      border-radius: 18px;
+      height:64px;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      user-select:none;
+      gap:4px;
+      cursor:pointer;
+      min-width:0;
+    }
+    .clockText{ font-weight:950; font-size:28px; letter-spacing:.08em; line-height:1; }
+    .clockSub{ font-size:11px; color: rgba(17,24,39,0.45); letter-spacing:.06em; }
+    .clockBtns{ display:flex; width: 200px; gap:8px; justify-content:center; flex-wrap:wrap; }
+    .clockBtns button { float: left;width: 88px;}
+
+    @media (max-width: 980px){
+      .teamName{ font-size:26px; }
+      .teamPanelGrid.left, .teamPanelGrid.right{ grid-template-columns: 84px 1fr; }
+      .padBtn{ height:64px; font-size:16px; }
+      .bottombar{ grid-template-columns: 1fr 330px 1fr; }
+      .timerShell{ grid-template-columns: 92px 1fr; }
+      .bars{ min-width:120px; }
+    }
+
+    /* timer shell：不再左侧竖排刻度，改为紧凑选择器 */
+.timerShell{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+}
+
+.timerSelectors{
+  width:100%;
+  display:flex;
+  gap:10px;
+  justify-content:center;
+  align-items:center;
+  flex-wrap:wrap; /* 小屏时自动换行 */
+}
+
+.selGroup{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 10px;
+  border:1px solid var(--line);
+  background:#fff;
+  border-radius:14px;
+}
+
+.selLabel{
+  font-size:12px;
+  font-weight:900;
+  letter-spacing:.06em;
+  color: rgba(17,24,39,0.55);
+}
+
+.sel{
+  border:1px solid rgba(17,24,39,0.14);
+  background: rgba(17,24,39,0.03);
+  border-radius:12px;
+  padding:8px 12px;
+  font-weight:950;
+  letter-spacing:.06em;
+  outline:none;
+  cursor:pointer;
+}
+.sel:focus{
+  border-color: rgba(99,102,241,.55);
+  box-shadow: 0 0 0 4px rgba(99,102,241,.12);
+}
+
+  </style>
+</head>
+
+<body>
+  <div class="board">
+
+    <!-- 左暂停条 -->
+    <div class="timeoutStrip left">
+      <div class="stripTitle">TIMEOUTS</div>
+      <div class="dotsCol" id="leftTimeoutDots"></div>
+      <div style="display:flex; flex-direction:column; gap:8px; width:100%;">
+        <button class="btnSmall" id="leftToMinus">用暂停</button>
+        <button class="btnSmall" id="leftToPlus">加回</button>
+      </div>
+    </div>
+
+    <!-- 顶部栏 -->
+    <div class="topbar">
+      <div class="teamName" id="leftTeamName" contenteditable="false" title="双击修改队名">YSE</div>
+
+      <div class="scoreCol">
+        <div class="scoreBox" id="leftScoreBox">0</div>
+        <button class="btnTiny" id="leftUndo">撤回</button>
+      </div>
+
+      <div class="centerTools">
+        <button class="btnTiny btnDanger" id="clearScores">清空分数</button>
+      </div>
+
+      <div class="scoreCol">
+        <div class="scoreBox" id="rightScoreBox">0</div>
+        <button class="btnTiny" id="rightUndo">撤回</button>
+      </div>
+
+      <div class="teamName" id="rightTeamName" contenteditable="false" title="双击修改队名">NRK</div>
+    </div>
+
+    <!-- 中间左队 -->
+    <div class="panel leftPanel">
+      <div class="teamPanelGrid left">
+        <div class="pad">
+          <button class="padBtn" data-side="left" data-add="1">+1</button>
+          <button class="padBtn" data-side="left" data-add="2">+2</button>
+          <button class="padBtn" data-side="left" data-add="3">+3</button>
+        </div>
+
+        <div class="logoZone">
+          <div class="logoWrap" id="leftLogoWrap">
+            <img id="leftLogoImg" class="logoImg" alt="left logo" style="display:none;" />
+            <div id="leftLogoPh" class="logoPlaceholder">左队徽<br/>（上传后显示）</div>
+          </div>
+
+          <div class="teamFlash" id="leftTeamFlash">
+            <div class="teamFlashCard">
+              <div class="teamFlashPlus" id="leftFlashPlus">+3</div>
+              <div class="teamFlashName" id="leftFlashName">YSE</div>
+            </div>
+          </div>
+
+          <div class="logoTools">
+            <button class="btnTiny" id="leftUploadBtn">上传队徽</button>
+            <button class="btnTiny" id="leftClearBtn">清除</button>
+            <input type="file" id="leftLogoInput" accept="image/*" hidden />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中间右队 -->
+    <div class="panel rightPanel">
+      <div class="teamPanelGrid right">
+        <div class="logoZone">
+          <div class="logoWrap" id="rightLogoWrap">
+            <img id="rightLogoImg" class="logoImg" alt="right logo" style="display:none;" />
+            <div id="rightLogoPh" class="logoPlaceholder">右队徽<br/>（上传后显示）</div>
+          </div>
+
+          <div class="teamFlash" id="rightTeamFlash">
+            <div class="teamFlashCard">
+              <div class="teamFlashPlus" id="rightFlashPlus">+3</div>
+              <div class="teamFlashName" id="rightFlashName">NRK</div>
+            </div>
+          </div>
+
+          <div class="logoTools">
+            <button class="btnTiny" id="rightUploadBtn">上传队徽</button>
+            <button class="btnTiny" id="rightClearBtn">清除</button>
+            <input type="file" id="rightLogoInput" accept="image/*" hidden />
+          </div>
+        </div>
+
+        <div class="pad">
+          <button class="padBtn" data-side="right" data-add="1">+1</button>
+          <button class="padBtn" data-side="right" data-add="2">+2</button>
+          <button class="padBtn" data-side="right" data-add="3">+3</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部：犯规 + 计时器 + 犯规（修正版） -->
+    <div class="bottombar">
+      <!-- 左犯规 -->
+      <div class="foulBlock">
+        <div class="bars" id="leftFoulBars"></div>
+        <div class="foulBtns">
+          <button class="btnSmall" id="leftFoulPlus">+犯规</button>
+          <button class="btnSmall" id="leftFoulMinus">-</button>
+        </div>
+      </div>
+
+      <!-- 计时器 -->
+      <div class="timerShell">
+        <div class="timerSelectors">
+            <div class="selGroup">
+            <div class="selLabel">节次</div>
+            <select id="periodSelect" class="sel">
+                <option value="Q1">Q1</option>
+                <option value="Q2">Q2</option>
+                <option value="Q3">Q3</option>
+                <option value="Q4">Q4</option>
+                <option value="OT">OT</option>
+            </select>
+            </div>
+
+            <div class="selGroup">
+            <div class="selLabel">时长</div>
+            <select id="durSelect" class="sel">
+                <option value="12">12:00</option>
+                <option value="5">05:00</option>
+            </select>
+            </div>
+        </div>
+
+        <div class="clockBox">
+            <div class="clockPill" id="clockPill" title="点击开始/暂停">
+            <div class="clockText" id="clockText">12:00</div>
+            <div class="clockSub" id="clockSub">点击开始/暂停</div>
+            </div>
+            <div class="clockBtns">
+            <button class="btnSmall" id="clockStartStop">开始/暂停</button>
+            <button class="btnSmall" id="clockReset">重置</button>
+            </div>
+        </div>
+        </div>
+
+
+      <!-- 右犯规 -->
+      <div class="foulBlock right">
+        <div class="foulBtns">
+          <button class="btnSmall" id="rightFoulMinus">-</button>
+          <button class="btnSmall" id="rightFoulPlus">+犯规</button>
+        </div>
+        <div class="bars" id="rightFoulBars"></div>
+      </div>
+    </div>
+
+    <!-- 右暂停条 -->
+    <div class="timeoutStrip right">
+      <div class="stripTitle">TIMEOUTS</div>
+      <div class="dotsCol" id="rightTimeoutDots"></div>
+      <div style="display:flex; flex-direction:column; gap:8px; width:100%;">
+        <button class="btnSmall" id="rightToMinus">用暂停</button>
+        <button class="btnSmall" id="rightToPlus">加回</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const state = {
+      period: "Q1",
+      durationMin: 12,
+      scores: { left: 0, right: 0 },
+      timeouts: { left: 5, right: 5 },
+      fouls: {
+        Q1: { left: 0, right: 0 },
+        Q2: { left: 0, right: 0 },
+        Q3: { left: 0, right: 0 },
+        Q4: { left: 0, right: 0 },
+        OT: { left: 0, right: 0 },
+      },
+      clock: { running: false, totalSec: 12 * 60 },
+      logos: { left: null, right: null },
+      history: { left: [], right: [] },
+      flashTimers: { left: null, right: null },
+      tickTimer: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const clamp = (n,a,b)=>Math.max(a,Math.min(b,n));
+
+    function fmt(sec){
+      const m = Math.floor(sec/60);
+      const s = sec%60;
+      return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+    }
+
+    function getTeamAbbr(side){
+      const el = side === "left" ? $("leftTeamName") : $("rightTeamName");
+      const t = (el.textContent || "").trim();
+      return t ? t.toUpperCase() : (side === "left" ? "LEFT" : "RIGHT");
+    }
+
+    function renderScores(){
+      $("leftScoreBox").textContent = state.scores.left;
+      $("rightScoreBox").textContent = state.scores.right;
+    }
+
+    function renderTimeoutDots(side){
+      const el = side === "left" ? $("leftTimeoutDots") : $("rightTimeoutDots");
+      el.innerHTML = "";
+      const t = clamp(state.timeouts[side], 0, 5);
+      for(let i=0;i<5;i++){
+        const d = document.createElement("div");
+        d.className = "dot" + (i < t ? " on" : "");
+        el.appendChild(d);
+      }
+    }
+
+    // 犯规显示规则：
+    // 0~3：显示对应数量黄杠
+    // >=4：显示 4 根全红
+    function renderFoulBars(side){
+      const el = side === "left" ? $("leftFoulBars") : $("rightFoulBars");
+      el.innerHTML = "";
+      const f = state.fouls[state.period][side];
+
+      const isBonus = f >= 4;
+      const shown = isBonus ? 4 : clamp(f, 0, 3);
+
+      for(let i=0;i<4;i++){
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        if(isBonus){
+          // 第4次起：4根全红
+          bar.classList.add("red");
+        }else{
+          if(i < shown) bar.classList.add("yellow");
+        }
+        el.appendChild(bar);
+      }
+    }
+
+    function renderClock(){
+      $("clockText").textContent = fmt(state.clock.totalSec);
+      $("clockSub").textContent = state.clock.running ? "计时中…" : "点击开始/暂停";
+    }
+
+    function renderTicks(){
+      document.querySelectorAll(".tick[data-kind='period']").forEach(t => {
+        t.classList.toggle("active", t.getAttribute("data-value") === state.period);
+      });
+      document.querySelectorAll(".tick[data-kind='dur']").forEach(t => {
+        t.classList.toggle("active", Number(t.getAttribute("data-value")) === state.durationMin);
+      });
+    }
+
+    function renderLogo(side){
+      const img = $(side === "left" ? "leftLogoImg" : "rightLogoImg");
+      const ph  = $(side === "left" ? "leftLogoPh" : "rightLogoPh");
+      const dataUrl = state.logos[side];
+      if(dataUrl){
+        img.src = dataUrl;
+        img.style.display = "block";
+        ph.style.display = "none";
+      }else{
+        img.removeAttribute("src");
+        img.style.display = "none";
+        ph.style.display = "block";
+      }
+    }
+
+    function renderAll(){
+      renderScores();
+      renderTimeoutDots("left");
+      renderTimeoutDots("right");
+      renderFoulBars("left");
+      renderFoulBars("right");
+      renderTicks();
+      renderClock();
+      renderLogo("left");
+      renderLogo("right");
+    }
+
+    // ===== Timer =====
+    function startTick(){
+      if(state.tickTimer) return;
+      state.tickTimer = setInterval(() => {
+        if(!state.clock.running) return;
+        if(state.clock.totalSec <= 0){
+          state.clock.totalSec = 0;
+          state.clock.running = false;
+          renderClock();
+          return;
+        }
+        state.clock.totalSec -= 1;
+        renderClock();
+      }, 1000);
+    }
+
+    function toggleClock(){
+      state.clock.running = !state.clock.running;
+      startTick();
+      renderClock();
+    }
+
+    function setDuration(min){
+      state.durationMin = min;
+      state.clock.totalSec = min * 60;
+      state.clock.running = false;
+      renderTicks();
+      renderClock();
+    }
+
+    function setPeriod(p){
+      state.period = p;
+      // 切换节次：计时器回到当前选择的时长（12或5），犯规显示切到该节
+      state.clock.totalSec = state.durationMin * 60;
+      state.clock.running = false;
+      renderTicks();
+      renderClock();
+      renderFoulBars("left");
+      renderFoulBars("right");
+    }
+
+    // ===== Flash (in team panel) =====
+    function teamFlash(side, delta){
+      const wrap = $(side === "left" ? "leftLogoWrap" : "rightLogoWrap");
+      const flash = $(side === "left" ? "leftTeamFlash" : "rightTeamFlash");
+      const plusEl = $(side === "left" ? "leftFlashPlus" : "rightFlashPlus");
+      const nameEl = $(side === "left" ? "leftFlashName" : "rightFlashName");
+
+      if(state.flashTimers[side]) clearTimeout(state.flashTimers[side]);
+
+      plusEl.textContent = `+${delta}`;
+      nameEl.textContent = getTeamAbbr(side);
+
+      wrap.classList.add("hidden");
+      flash.classList.add("show");
+
+      state.flashTimers[side] = setTimeout(() => {
+        flash.classList.remove("show");
+        wrap.classList.remove("hidden");
+      }, 2200);
+    }
+
+    // ===== Score =====
+    function addScore(side, delta, recordHistory=true){
+      const next = clamp(state.scores[side] + delta, 0, 999);
+      const applied = next - state.scores[side];
+      state.scores[side] = next;
+      if(recordHistory && applied !== 0) state.history[side].push(applied);
+      renderScores();
+    }
+    function undoScore(side){
+      const last = state.history[side].pop();
+      if(typeof last !== "number") return;
+      addScore(side, -last, false);
+    }
+    function clearScores(){
+      state.scores.left = 0;
+      state.scores.right = 0;
+      state.history.left = [];
+      state.history.right = [];
+      renderScores();
+    }
+
+    // ===== Fouls / Timeouts =====
+    function addFoul(side, delta){
+      const cur = state.fouls[state.period][side];
+      state.fouls[state.period][side] = clamp(cur + delta, 0, 99);
+      renderFoulBars(side);
+    }
+    function useTimeout(side, delta){
+      state.timeouts[side] = clamp(state.timeouts[side] + delta, 0, 5);
+      renderTimeoutDots(side);
+    }
+
+    // ===== Editable team name =====
+    function makeEditable(id){
+      const el = $(id);
+      el.addEventListener("dblclick", ()=>{
+        el.setAttribute("contenteditable","true");
+        el.focus();
+      });
+      el.addEventListener("keydown", (e)=>{
+        if(e.key === "Enter"){ e.preventDefault(); el.blur(); }
+      });
+      el.addEventListener("blur", ()=>{
+        el.setAttribute("contenteditable","false");
+        if(!el.textContent.trim()) el.textContent = id.includes("left") ? "LEFT" : "RIGHT";
+      });
+    }
+    makeEditable("leftTeamName");
+    makeEditable("rightTeamName");
+
+    // ===== Logo upload =====
+    function wireLogoUpload(side){
+      const uploadBtn = $(side === "left" ? "leftUploadBtn" : "rightUploadBtn");
+      const clearBtn  = $(side === "left" ? "leftClearBtn" : "rightClearBtn");
+      const input     = $(side === "left" ? "leftLogoInput" : "rightLogoInput");
+      uploadBtn.addEventListener("click", () => input.click());
+      input.addEventListener("change", () => {
+        const file = input.files && input.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = () => { state.logos[side] = reader.result; renderLogo(side); };
+        reader.readAsDataURL(file);
+      });
+      clearBtn.addEventListener("click", () => { state.logos[side] = null; renderLogo(side); });
+    }
+    wireLogoUpload("left");
+    wireLogoUpload("right");
+
+    // ===== Wire events =====
+    document.querySelectorAll("button[data-side][data-add]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const side = btn.getAttribute("data-side");
+        const add = Number(btn.getAttribute("data-add"));
+        addScore(side, add, true);
+        if(add !== 0) teamFlash(side, add);
+      });
+    });
+
+    // ===== Period / Duration selects (NEW) =====
+    $("periodSelect").addEventListener("change", (e) => {
+      const p = e.target.value;
+      setPeriod(p);
+    });
+
+    $("durSelect").addEventListener("change", (e) => {
+      const m = Number(e.target.value);
+      setDuration(m);
+    });
+
+    $("leftUndo").addEventListener("click", ()=>undoScore("left"));
+    $("rightUndo").addEventListener("click", ()=>undoScore("right"));
+    $("clearScores").addEventListener("click", clearScores);
+
+    $("leftFoulPlus").addEventListener("click", ()=>addFoul("left", +1));
+    $("leftFoulMinus").addEventListener("click", ()=>addFoul("left", -1));
+    $("rightFoulPlus").addEventListener("click", ()=>addFoul("right", +1));
+    $("rightFoulMinus").addEventListener("click", ()=>addFoul("right", -1));
+
+    $("leftToMinus").addEventListener("click", ()=>useTimeout("left", -1));
+    $("leftToPlus").addEventListener("click", ()=>useTimeout("left", +1));
+    $("rightToMinus").addEventListener("click", ()=>useTimeout("right", -1));
+    $("rightToPlus").addEventListener("click", ()=>useTimeout("right", +1));
+
+    $("clockStartStop").addEventListener("click", toggleClock);
+    $("clockPill").addEventListener("click", toggleClock);
+    $("clockReset").addEventListener("click", () => {
+      state.clock.running = false;
+      state.clock.totalSec = state.durationMin * 60;
+      renderClock();
+    });
+
+
+    // init
+    setDuration(12);
+    setPeriod("Q1");
+
+    // 同步 select 的显示值
+    $("periodSelect").value = state.period;
+    $("durSelect").value = String(state.durationMin);
+
+    renderAll();
+    startTick();
+  </script>
+</body>
+</html>
